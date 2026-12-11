@@ -1,0 +1,15 @@
+vehicle:
+  vin: ""
+  model: "Tesla Model 3 Highland"
+
+device:
+  model: "o66cn"
+  firmware: "3.1.28"
+
+display:
+  orientation: "portrait"
+  width: 212
+  height: 520
+
+# Generate with tools/keygen.py. Keep this path outside source control.
+key_file: "config/local-vehicle.key"

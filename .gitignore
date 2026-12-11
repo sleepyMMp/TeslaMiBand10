@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.trae/
+
+# Local VIN, keys, and generated packages.
+/config/*
+!/config/vehicle.example.yaml
+/firmware/*
+!/firmware/vela_ap.bin
+!/firmware/watchface-template.bin
+/dist/
+TeslaDashboard*.bin
+**/build/main.lua
+o66-tesla*.log
