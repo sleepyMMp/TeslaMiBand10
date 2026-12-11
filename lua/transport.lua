@@ -121,7 +121,9 @@ function M.new(native,profile,image,io)
   if not self.closed then self.heartbeat()end
   local h=read(self.base+48,4)
   local q=read(self.base+596,12)
-  local bg=read(self.base+856,2)
+  local bg=read(self.base+856,6)
+  self.screen_requested=bg[3]==1
+  self.screen_held=bg[6]==1
   local result={status=h[1],error=signed(h[2]),request=h[3],ack=h[4],closing=q[2],connected=q[3],scanning=q[4],dropped=(q[7]-self.drop_base)&0xffffffff,scan_dropped=(bg[2]-self.scan_drop_base)&0xffffffff,generation=q[8],events={}}
   if self.pending and h[4]==self.pending.seq then
    result.completed=self.pending;result.completed.rc=signed(q[10]);self.pending=nil

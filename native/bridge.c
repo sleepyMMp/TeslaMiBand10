@@ -291,10 +291,12 @@ static void screen_apply(const void *data) {
     !load(&s->closing) && !load(&s->ui_suspended) && load(&s->connected)==2) {
   if(!bg->screen_session) {
    bg->screen_session=screen_session_create("TeslaDashboard");
-   if(bg->screen_session) {
-    screen_session_keep_on(bg->screen_session,1);
-    screen_session_start(bg->screen_session,1);
-   }
+  }
+  /* Both setters are idempotent on 3.1.28. A handle can outlive its
+     active flag, so renew on the screen loop without allocating again. */
+  if(bg->screen_session) {
+   screen_session_keep_on(bg->screen_session,1);
+   screen_session_start(bg->screen_session,1);
   }
  }else if(bg->screen_session) {
   screen_session_destroy(bg->screen_session);
@@ -304,12 +306,12 @@ static void screen_apply(const void *data) {
  save(&bg->screen_queued,0);
 }
 
-static void screen_tick(State *s,uint32_t background,uint32_t silent) {
+static void screen_tick(State *s,uint32_t background,uint32_t silent,uint32_t renew) {
  Background *bg=&s->bg;
  uint32_t wanted=load(&bg->screen_requested) && !background && silent<50 &&
                  !load(&s->closing) && load(&s->connected)==2;
  save(&bg->screen_wanted,wanted);
- if(wanted==load(&bg->screen_held) || load(&bg->screen_queued))return;
+ if(load(&bg->screen_queued) || (wanted==load(&bg->screen_held) && !(wanted && renew)))return;
  /* This is the loop pointer used by uv_brightness, not a screen setting. */
  void *loop=*(void * volatile *)(uintptr_t)0x200b447c;
  if(!loop)return;
@@ -407,7 +409,7 @@ static int worker(int argc,char **argv) {
  if(rc) {save(&s->error,(uint32_t)rc);save(&s->status,2);return 0;}
  save(&s->status,1);
  uint32_t beat=load(&s->heartbeat),silent=0,scan_ticks=0,connect_ticks=0;
- uint32_t previous_ms=100;
+ uint32_t previous_ms=100,screen_ms=0;
  for(;;) {
   uint32_t background=load(&s->ui_suspended);
   uint32_t now=load(&s->heartbeat);
@@ -431,7 +433,9 @@ static int worker(int argc,char **argv) {
    if(!(background && load(&s->bg.active)) && ++connect_ticks>=150)save(&s->closing,1);
   }else connect_ticks=0;
   control_tick(s);
-  screen_tick(s,background,silent/100);
+  screen_ms+=previous_ms;
+  screen_tick(s,background,silent/100,screen_ms>=2000);
+  if(screen_ms>=2000)screen_ms=0;
   /* BLE socket callbacks have their own thread. An established sleeping link
      needs no Lua heartbeat and no 10 Hz management polling. Keep fast polling
      during scan/connection teardown and pending commands. */

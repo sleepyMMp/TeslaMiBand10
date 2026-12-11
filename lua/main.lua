@@ -92,10 +92,28 @@ link=Link.new{local_name=VehicleConfig.local_name,transport=transport_factory(),
 local crypto=Crypto.new{get_transport=link.get_transport,private_key=unhex(VehicleConfig.private_key_hex),
  can_request=function()return link.crypto_idle(true)end,
  defer_event=link.defer_event,clock=clock,timeout=5}
+local next_screen_check,screen_warning=0,false
+local function check_screen()
+ if now<next_screen_check or controller.phase~='ready' or controller.link_state~='ready' then return end
+ next_screen_check=now+2
+ local transport=link.get_transport()
+ if not transport then return end
+ if not transport.screen_requested then
+  local ok,err=pcall(transport.keep_screen_on,true)
+  if not ok and not screen_warning then checkpoint('常亮重试失败：'..tostring(err))end
+ end
+ if not transport.screen_held and not screen_warning then
+  log('常亮未生效，等待系统确认')
+ elseif transport.screen_held and screen_warning then
+  log('常亮会话已恢复')
+ end
+ screen_warning=not transport.screen_held
+end
 controller=Controller.new{Protocol=Protocol,link=link,crypto=crypto,vin=VehicleConfig.vin,
  public_key=unhex(VehicleConfig.public_key_hex),clock=clock,log=log,
  park_clock=tick_ms and clock or os.time,
  on_session=function(connected,reason)
+  next_screen_check,screen_warning=now+2,false
   if not connected then animate_speed(nil)end
   local transport=link.get_transport()
   if transport then
@@ -170,7 +188,7 @@ local function update()
  end
  local ok,err=pcall(function()
   link.tick()
-  if not fatal then controller.tick()end
+  if not fatal then controller.tick();check_screen()end
   if now>=next_checkpoint then
    next_checkpoint=now+60
    checkpoint('表盘运行中，连接 '..tostring(controller.link_state)..'，会话 '..tostring(controller.phase))
@@ -218,7 +236,7 @@ end
 function ScreenStateChangedCB(previous,current,reason)
  local next_screen_on=current=='ON'
  if screen_on~=next_screen_on then
-  checkpoint(next_screen_on and '屏幕亮起' or '屏幕熄灭')
+  checkpoint(next_screen_on and '屏幕亮起' or ('屏幕熄灭 '..controller.phase..' 原因 '..tostring(reason)))
   if not next_screen_on then parked_screen_off=controller.parked end
   screen_on=next_screen_on
  end
